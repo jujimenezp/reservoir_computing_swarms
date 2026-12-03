@@ -3,6 +3,7 @@ import matplotlib.pyplot as plt
 from matplotlib.collections import LineCollection
 from matplotlib.animation import FFMpegWriter
 from scipy.interpolate import CubicSpline
+from tqdm import tqdm
 
 # Parameters
 r_r = 1. # Repulsion radius
@@ -152,7 +153,7 @@ writer = FFMpegWriter(fps=15)
 i=0
 print("Main loop starting")
 with writer.saving(fig, "results/swarm_trails.mp4", dpi=200):
-    for t in np.arange(0,tf,dt):
+    for t in tqdm(np.arange(0,tf,dt)):
         # Update predator position
         x_p = x_p_traj[i]
         i += 1
@@ -192,5 +193,4 @@ with writer.saving(fig, "results/swarm_trails.mp4", dpi=200):
         writer.grab_frame()
 
 
-print("Loop completed :D")
 plt.close(fig)
