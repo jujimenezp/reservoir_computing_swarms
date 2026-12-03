@@ -5,104 +5,215 @@ from matplotlib.animation import FFMpegWriter
 from scipy.interpolate import CubicSpline
 from tqdm import tqdm
 
-# Parameters
-r_r = 1. # Repulsion radius
-r_a = 1. # Alignment radius
-r_p = 2. # Predator radius
-s = 10. # Speed reference for friction force
-dt = 0.02
-tf = 50
-trail_len = 5
+class swarm:
+    """Defines all the parameters to construct a swarm of boids.
+    If vis=True, an animation of the boids with trails is saved as an mp4 file.
+    """
+    def __init__(self,
+        # Parameters
+        r_r = 1., # Repulsion radius
+        r_a = 1., # Alignment radius
+        r_p = 2., # Predator radius
+        s = 10., # Speed reference for friction force
+        dt = 0.02,
+        tf = 50,
+        N = 200, # Number of boids
 
-N = 200 # Number of boids
+        x_h = np.zeros((2,1)), # Homing position
 
-x_h = np.zeros((2,1)) # Homing position
+        # Forces Weights
+        K_r = 2.,
+        K_a = 0.01,
+        K_h = 2.,
+        K_f = 20.,
+        K_p = 100.,
 
-# Forces Weights
-K_r = 2.
-K_a = 0.01
-K_h = 2.
-K_f = 20.
-K_p = 100.
+        # Force limitations parameters
+        alpha = 200,
+        B = 0.1,
 
-# Force limitations parameters
-alpha = 200
-B = 0.1
+        # Random generator seed
+        rng_seed = 123,
 
-# Lorenz system parameters
-sigma = 10.
-rho = 28.
-beta = 8./3.
+        vis=False, # Create mp4 video in the same evolution loop 
+        trail_len = 5):
 
-# Adjacency matrices
-def adj_matrix(x,R):
-    adjacency_mat = np.zeros((N,N), dtype=int)
-    for i in range(N):
-        for j in range(i+1,N):
-            if np.linalg.norm(x[:,i]-x[:,j]) < R:
-                adjacency_mat[i,j] = 1
-                adjacency_mat[j,i] = 1
-    return adjacency_mat
-x = np.zeros((2,N))
-adj_mat_alignment = adj_matrix(x,r_a)
-adj_mat_repulsion = adj_matrix(x,r_r)
+        self.r_r = r_r
+        self.r_a = r_a
+        self.r_p = r_p
+        self.s = s
+        self.dt = dt
+        self.tf = tf
+        self.N = N
+        self.x_h = x_h
+        self.K_r = K_r
+        self.K_a = K_a
+        self.K_h = K_h
+        self.K_f = K_f
+        self.K_p = K_p
+        self.alpha = alpha
+        self.B = B
+        self.rng_seed = rng_seed
+        self.vis = vis
 
-# Forces
-def update_forces(x,v):
-    F = np.zeros((2,N))
-    for i in range(N):
-        for j in range(i+1, N):
-            # Repulsion
-            if adj_mat_repulsion[i,j] == 1 and np.linalg.norm(x[:,i] - x[:,j]) > 1e-12:
-                F[:,i] += K_r * (x[:,i] - x[:,j]) / (np.sum((x[:,i]-x[:,j])**2))
-            # Alignment
-            if adj_mat_alignment[i,j] == 1:
-                F[:,i] += K_a * (v[:,j] - v[:,i])
-            F[:,j] += -F[:,i]
-        # Homing
-        F[:,i] += K_h * (x_h[:,0] - x[:,i])
-        # Friction
-        speed = np.linalg.norm(v[:,i])
-        if speed > 1e-12:
-            F[:,i] -= K_f * (v[:,i]/speed) * (np.linalg.norm(v[:,i]) - s) / s
-        # Predator
-        distance_predator = np.linalg.norm(x[:,i] - x_p[:2])
-        if distance_predator < r_p and distance_predator > 1e-12:
-            F[:,i] += K_p * (x[:,i] - x_p[:2]) / (distance_predator**2)
-    return alpha * np.tanh(B*F)
+        self.rng = np.random.default_rng(seed=123)
 
-# ----------------------
-# Predator trajectory
-# ----------------------
-def lorenz_system_step(x_p,dt):
-    x,y,z = x_p
-    x_new = x_p[0] + dt * (sigma*(y-x))
-    y_new = x_p[1] +  dt * (x*(rho - z) - y)
-    z_new = x_p[2] + dt * (x*y - beta*z)
-    return [x_new, y_new,z_new]
+        self.x = self.rng.random((2,self.N))*10 - 5
+        self.v = np.zeros((2,self.N))
+        self.F = np.zeros((2,self.N))
+        print("Swarm created.")
+
+    # Adjacency matrices
+    def adj_matrix(self,R):
+        adjacency_mat = np.zeros((self.N,self.N), dtype=int)
+        for i in range(self.N):
+            for j in range(i+1,self.N):
+                if np.linalg.norm(self.x[:,i]-self.x[:,j]) < R:
+                    adjacency_mat[i,j] = 1
+                    adjacency_mat[j,i] = 1
+        return adjacency_mat
+    # Forces
+    def update_forces(self, x_p):
+        adj_mat_alignment = self.adj_matrix(x,self.r_a)
+        adj_mat_repulsion = self.adj_matrix(x,self.r_r)
+
+        self.F = np.zeros((2,self.N))
+        for i in range(self.N):
+            for j in range(i+1, self.N):
+                # Repulsion
+                if adj_mat_repulsion[i,j] == 1 and np.linalg.norm(self.x[:,i] - self.x[:,j]) > 1e-12:
+                    self.F[:,i] += self.K_r * (self.x[:,i] - self.x[:,j]) / (np.sum((self.x[:,i]-self.x[:,j])**2))
+                # Alignment
+                if adj_mat_alignment[i,j] == 1:
+                    self.F[:,i] += self.K_a * (self.v[:,j] - self.v[:,i])
+                self.F[:,j] += -self.F[:,i]
+            # Homing
+            self.F[:,i] += self.K_h * (self.x_h[:,0] - self.x[:,i])
+            # Friction
+            speed = np.linalg.norm(self.v[:,i])
+            if speed > 1e-12:
+                self.F[:,i] -= self.K_f * (self.v[:,i]/speed) * (np.linalg.norm(self.v[:,i]) - self.s) / self.s
+            # Predator
+            distance_predator = np.linalg.norm(self.x[:,i] - x_p[:2])
+            if distance_predator < self.r_p and distance_predator > 1e-12:
+                self.F[:,i] += self.K_p * (self.x[:,i] - x_p[:2]) / (distance_predator**2)
+        self.F = self.alpha * np.tanh(self.B*self.F)
+        return self.F
+
+    def step(self,x_p):
+        # Update forces
+        self.F = self.update_forces(self,x_p)
+        # Update boids positions and velocities
+        self.v += self.dt*self.F
+        self.x += self.dt*self.v
+
+
+class lorenz_predator:
+    """Creates a predator that follows a predefined trajectory from the Lorenz system."""
+    x_p_traj = []
+
+    def __init__(self,
+        # Lorenz system parameters
+        sigma = 10.,
+        rho = 28.,
+        beta = 8./3.,):
+
+        self.sigma = sigma
+        self.rho = rho
+        self.beta = beta
+
+        self.x_p = np.array([8,8,27]).reshape(3,1)
+
+    # ----------------------
+    # Predator trajectory
+    # ----------------------
+    def step(self,dt):
+        x,y,z = self.x_p
+        x_new = self.x_p[0] + dt * (self.sigma*(y-x))
+        y_new = self.x_p[1] +  dt * (x*(self.rho - z) - y)
+        z_new = self.x_p[2] + dt * (x*y - self.beta*z)
+        self.x_p = [x_new, y_new,z_new]
+        return [x_new, y_new,z_new]
+
+    def create_trajectory(self,tf,dt):
+        self.x_p_traj.append(self.x_p[:,0])
+        for t in np.arange(0,tf,dt):
+            self.x_p_traj.append(self.step(self,dt))
+        self.x_p_traj = np.array(self.x_p_traj)
+        return self.x_p_traj
+
+    def rescale_trajectory(self,mean=0,var=4):
+        print("Rescaling Lorenz system trajectory")
+        self.x_p_traj = np.sqrt(var) * (self.x_p_traj-np.average(self.x_p_traj, axis=0)) / np.std(self.x_p_traj,axis=0) + mean
+        self.x_p = self.x_p_traj[0]
+        return self.x_p_traj
+
+
+
+# # Adjacency matrices
+# def adj_matrix(x,R):
+#     adjacency_mat = np.zeros((N,N), dtype=int)
+#     for i in range(N):
+#         for j in range(i+1,N):
+#             if np.linalg.norm(x[:,i]-x[:,j]) < R:
+#                 adjacency_mat[i,j] = 1
+#                 adjacency_mat[j,i] = 1
+#     return adjacency_mat
+# x = np.zeros((2,N))
+# adj_mat_alignment = adj_matrix(x,r_a)
+# adj_mat_repulsion = adj_matrix(x,r_r)
+
+# # Forces
+# def update_forces(x,v):
+#     F = np.zeros((2,N))
+#     for i in range(N):
+#         for j in range(i+1, N):
+#             # Repulsion
+#             if adj_mat_repulsion[i,j] == 1 and np.linalg.norm(x[:,i] - x[:,j]) > 1e-12:
+#                 F[:,i] += K_r * (x[:,i] - x[:,j]) / (np.sum((x[:,i]-x[:,j])**2))
+#             # Alignment
+#             if adj_mat_alignment[i,j] == 1:
+#                 F[:,i] += K_a * (v[:,j] - v[:,i])
+#             F[:,j] += -F[:,i]
+#         # Homing
+#         F[:,i] += K_h * (x_h[:,0] - x[:,i])
+#         # Friction
+#         speed = np.linalg.norm(v[:,i])
+#         if speed > 1e-12:
+#             F[:,i] -= K_f * (v[:,i]/speed) * (np.linalg.norm(v[:,i]) - s) / s
+#         # Predator
+#         distance_predator = np.linalg.norm(x[:,i] - x_p[:2])
+#         if distance_predator < r_p and distance_predator > 1e-12:
+#             F[:,i] += K_p * (x[:,i] - x_p[:2]) / (distance_predator**2)
+#     return alpha * np.tanh(B*F)
+
+# # ----------------------
+# # Predator trajectory
+# # ----------------------
+# def lorenz_system_step(x_p,dt):
+#     x,y,z = x_p
+#     x_new = x_p[0] + dt * (sigma*(y-x))
+#     y_new = x_p[1] +  dt * (x*(rho - z) - y)
+#     z_new = x_p[2] + dt * (x*y - beta*z)
+#     return [x_new, y_new,z_new]
 
 # ===============
 # Initialization
 # ===============
-rng = np.random.default_rng(seed=123)
 
-x = rng.random((2,N))*10 - 5
-v = np.zeros((2,N))
-x_p = np.array([8,8,27]).reshape(3,1)
+# print("Rescaling Lorenz system trajectory")
 
-print("Rescaling Lorenz system trajectory")
+# x_p_traj = [x_p[:,0]]
+# for t in np.arange(0,tf,dt):
+#     x_p_traj.append(lorenz_system_step(x_p_traj[-1],dt))
 
-x_p_traj = [x_p[:,0]]
-for t in np.arange(0,tf,dt):
-    x_p_traj.append(lorenz_system_step(x_p_traj[-1],dt))
+# x_p_traj = np.array(x_p_traj)
+# x_p_traj = 2* (x_p_traj-np.average(x_p_traj, axis=0)) / np.std(x_p_traj,axis=0)
+# x_p = x_p_traj[0]
 
-x_p_traj = np.array(x_p_traj)
-x_p_traj = 2* (x_p_traj-np.average(x_p_traj, axis=0)) / np.std(x_p_traj,axis=0)
-x_p = x_p_traj[0]
-
-adj_mat_alignment = adj_matrix(x,r_a)
-adj_mat_repulsion = adj_matrix(x,r_r)
-F = update_forces(x,v)
+# adj_mat_alignment = adj_matrix(x,r_a)
+# adj_mat_repulsion = adj_matrix(x,r_r)
+# F = update_forces(x,v)
 
 # ===============
 # Visualization
