@@ -89,7 +89,7 @@ class swarm:
         self.vis = vis
         self.trail_len = trail_len
 
-        self.rng = np.random.default_rng(seed=123)
+        self.rng = np.random.default_rng(seed=self.rng_seed)
 
         self.x = self.rng.random((2,self.N))*10 - 5
         self.v = np.zeros((2,self.N))
