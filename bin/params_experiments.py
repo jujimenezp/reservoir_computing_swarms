@@ -36,4 +36,4 @@ if __name__ == '__main__':
     K_as = np.logspace(-3,2,20)
     items = list(product(K_rs,K_as))
 
-    process_map(main_loop,items,chunksize=10)
+    process_map(main_loop,items)
