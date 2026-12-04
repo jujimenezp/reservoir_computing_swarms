@@ -107,8 +107,6 @@ class swarm:
             self.t_plot = self.ax.text(0.88,0.94,f't={0}', transform=self.ax.transAxes, fontsize = 10, bbox = dict(boxstyle="round", facecolor="white"))
             self.initialize_boids_trails()
 
-        print("Swarm created.")
-
     # Adjacency matrices
     def adj_matrix(self,R):
         adjacency_mat = np.zeros((self.N,self.N), dtype=int)
@@ -203,7 +201,6 @@ class lorenz_predator:
         return self.x_p_traj
 
     def rescale_trajectory(self,mean=0,var=4):
-        print("Rescaling Lorenz system trajectory")
         self.x_p_traj = np.sqrt(var) * (self.x_p_traj-np.average(self.x_p_traj, axis=0)) / np.std(self.x_p_traj,axis=0) + mean
         self.x_p = self.x_p_traj[0]
         return self.x_p_traj
