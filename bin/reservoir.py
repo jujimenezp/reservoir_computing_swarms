@@ -17,8 +17,8 @@ class esn:
         f = np.tanh, # Nonlinear function
         alpha = 0.3, # Leaking rate
         sigma_b = 0, # Bias constant
-        beta = 1e-6, # Ridge regularization parameter
-        rng_seed = 321): # Random generator seed
+        beta = 1e-10, # Ridge regularization parameter
+        rng_seed = 12457517479455724223968883834438241710): # Random generator seed
 
         self.N = N
         self.N_input = N_input
@@ -43,7 +43,7 @@ class esn:
         else:
             self.input_scaling = None
         if W is None:
-            self.W = sprand((N,N), density=self.res_density)
+            self.W = sprand((N,N), density=self.res_density, rng=self.rng, format='csr').toarray()
         if res_rho is None:
             self.res_rho = np.abs(eigs(self.W, k=1, which='LM')[0][0])
         else:
@@ -98,5 +98,6 @@ def divide_input_data(u, spinup_len, train_len, test_len=None):
     return spinup_u, train_u, target_u, test_u
 
 if __name__ == '__main__':
-    rc = esn(N=100)
-    print(rc.W_in.shape)
+    rc = esn(N=500)
+    print(rc.W_in)
+    print(rc.W)
