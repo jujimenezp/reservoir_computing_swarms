@@ -1,6 +1,7 @@
 import numpy as np
 from scipy.sparse import random_array as sprand
 from scipy.sparse.linalg import eigs
+from swarm import *
 
 class esn:
     """Constructs the architecture of an Echo State Network."""
@@ -65,7 +66,7 @@ class esn:
         r_mat = []
         for i in range(train_u.shape[1]):
             self.update_reservoir_state(train_u[:,i])
-            r_mat.append(self.r)
+            r_mat.append(self.r.copy())
         self.r_mat = np.array(r_mat).T
         return self.r_mat
 
@@ -84,6 +85,48 @@ class esn:
             Y.append(y.copy())
         self.Y = np.array(Y).T
         return self.Y
+
+    def manual_forecast(self, r_mat_test, test_len):
+        "Use states from r_mat_test instead of updating with update_reservoir_state()"
+        Y = []
+        for i in range(test_len):
+            self.r = r_mat_test[:,i]
+            y = self.W_out @ self.r
+            Y.append(y.copy())
+        self.Y = np.array(Y).T
+        return self.Y
+
+class swarm_esn(esn):
+    def __init__(self,
+            N = 300, # Reservoir size
+            N_input = 3, # Input dimension
+            W_in = None, # Input matrix
+            W = None, # Reservoir matrix
+            W_out = None, # Output matrix
+            r = None, # Reservoir state vector
+            res_rho = None, # Spectra radius of W
+            res_density = 0.5, # Density of nonzero elements in W
+            input_scaling = 0.1, # Scaling of elements in W_in
+            f = np.tanh, # Nonlinear function
+            alpha = 0.3, # Leaking rate
+            sigma_b = 0, # Bias constant
+            beta = 1e-10, # Ridge regularization parameter
+            rng_seed = 12457517479455724223968883834438241710, # Random generator seed
+            xs_init = None, # Initial swarm states
+            vs_init = None, # Initial swarm velocities
+            **swarm_kwargs): # Swarm parameters 
+        super().__init__(N,N_input,W_in,W,W_out,r,res_rho,res_density,input_scaling,
+                         f,alpha,sigma_b,beta,rng_seed)
+        self.s = swarm(N=xs_init.shape[1], vis=False, **swarm_kwargs)
+        self.s.x = xs_init
+        self.s.v = vs_init
+        self.r = xs_init.flatten()
+
+    def update_reservoir_state(self, x_p):
+        self.s.update_forces(x_p)
+        self.s.step()
+        self.r = self.s.x.flatten()
+
 
 
 def divide_input_data(u, spinup_len, train_len, test_len=None):

@@ -17,8 +17,8 @@ def main_loop(pair):
     p.rescale_trajectory()
 
     ts = np.arange(0,s.tf,s.dt)
-    xs.append(s.x)
-    vs.append(s.v)
+    xs.append(s.x.copy())
+    vs.append(s.v.copy())
     i = 0
     for t in ts:
         # Update predator position
@@ -27,8 +27,8 @@ def main_loop(pair):
 
         s.update_forces(p.x_p)
         s.step()
-        xs.append(s.x)
-        vs.append(s.v)
+        xs.append(s.x.copy())
+        vs.append(s.v.copy())
     np.savez_compressed(filename, ts=ts, xs=xs, vs=vs, x_pred=p.x_p_traj)
 
 if __name__ == '__main__':
@@ -36,4 +36,4 @@ if __name__ == '__main__':
     K_as = np.logspace(-3,2,20)
     items = list(product(K_rs,K_as))
 
-    process_map(main_loop,items)
+    process_map(main_loop,items,max_workers=6)

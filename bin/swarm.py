@@ -152,7 +152,6 @@ class swarm:
 
 class lorenz_predator:
     """Creates a predator that follows a predefined trajectory from the Lorenz system."""
-    x_p_traj = []
 
     def initialize_predator_trail(self,fig,ax):
         self.predator_trail = np.zeros((self.trail_len,2))
@@ -178,6 +177,7 @@ class lorenz_predator:
         self.sigma = sigma
         self.rho = rho
         self.beta = beta
+        self.x_p_traj = []
 
         self.x_p = np.array([8,8,27])
         self.trail_len = trail_len
