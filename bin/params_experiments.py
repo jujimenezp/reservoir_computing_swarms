@@ -1,4 +1,4 @@
-from swarm import swarm, lorenz_predator
+from swarm import *
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from tqdm.contrib.concurrent import process_map
@@ -10,8 +10,8 @@ def main_loop(pair):
     xs = []
     vs = []
 
-    s = swarm(vis=False,K_a=K_a,K_r=K_r)
-    filename = f'data/xv_Kr{K_r:.4g}_Ka{K_a:.4g}.npz'
+    s = swarm(vis=False,K_a=K_a,K_r=K_r,tf=100)
+    filename = f'data/longtime/xv_Kr{K_r:.4g}_Ka{K_a:.4g}.npz'
     p = lorenz_predator()
     p.create_trajectory(s.tf,s.dt)
     p.rescale_trajectory()

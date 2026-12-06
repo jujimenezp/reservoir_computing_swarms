@@ -1,8 +1,15 @@
 import numpy as np
 from scipy.sparse import random_array as sprand
 from scipy.sparse.linalg import eigs
+from scipy.stats import qmc
 from swarm import *
 
+def gaussian(x,mu,sigma):
+    return np.exp(-0.5/sigma**2 * (np.sum((x-mu)**2)))
+
+# ==================
+# CLASSIC ESN ARCHITECTURE
+# ==================
 class esn:
     """Constructs the architecture of an Echo State Network."""
     def __init__(self,
@@ -86,17 +93,22 @@ class esn:
         self.Y = np.array(Y).T
         return self.Y
 
-    def manual_forecast(self, r_mat_test, test_len):
+    def manual_forecast(self, r_mat_test):
         "Use states from r_mat_test instead of updating with update_reservoir_state()"
         Y = []
-        for i in range(test_len):
+        for i in range(r_mat_test.shape[1]):
             self.r = r_mat_test[:,i]
             y = self.W_out @ self.r
             Y.append(y.copy())
         self.Y = np.array(Y).T
         return self.Y
 
+# ==================
+# SWARM DYNAMICS ARCHITECTURE
+# ==================
+
 class swarm_esn(esn):
+    """Class inherited from esn that changes the update_reservoir_state rule for the swarm dynamic rule."""
     def __init__(self,
             N = 300, # Reservoir size
             N_input = 3, # Input dimension
@@ -127,6 +139,87 @@ class swarm_esn(esn):
         self.s.step()
         self.r = self.s.x.flatten()
 
+
+# ==================
+# OBSERVATION KERNELS ARCHITECTURE
+# ==================
+
+class observation_esn(swarm_esn):
+    """Inherited from swarm_esn. Defines the reservoir state as observation kernels."""
+    def r_from_xv(self,xv=None):
+        r1 = []
+        r2 = []
+        r3 = []
+        if xv is None:
+            aux = [[gaussian(self.s.x[:,i],self.kernel_pos[:,j],self.kernel_widths[j]) for i in range(self.s.N)] for j in range(self.N_kernels)]
+            for j in range(self.N_kernels):
+                r1.append(np.sum(aux[j]))
+                r2.append(aux[j] @ self.s.v[0])
+                r3.append(aux[j] @ self.s.v[1])
+            self.r = np.concatenate((r1,r2,r3))
+        else:
+            x,v = xv
+            for j in range(self.N_kernels):
+                r1.append(np.sum([gaussian(x[:,i],self.kernel_pos[:,j],self.kernel_widths[j]) for i in range(self.s.N)]))
+                r2.append(np.sum([gaussian(x[:,i],self.kernel_pos[:,j],self.kernel_widths[j]) * v[0,i] for i in range(self.s.N)]))
+                r3.append(np.sum([gaussian(x[:,i],self.kernel_pos[:,j],self.kernel_widths[j]) * v[1,i] for i in range(self.s.N)]))
+            self.r = np.concatenate((r1,r2,r3))
+        return self.r
+
+    def __init__(self,
+                N = 600, # Reservoir size
+                N_input = 2, # Input dimension
+                W_in = None, # Input matrix
+                W = None, # Reservoir matrix
+                W_out = None, # Output matrix
+                r = None, # Reservoir state vector
+                res_rho = None, # Spectra radius of W
+                res_density = 0.5, # Density of nonzero elements in W
+                input_scaling = 0.1, # Scaling of elements in W_in
+                f = np.tanh, # Nonlinear function
+                alpha = 0.3, # Leaking rate
+                sigma_b = 0, # Bias constant
+                beta = 1e-10, # Ridge regularization parameter
+                rng_seed = 12457517479455724223968883834438241710, # Random generator seed
+                xs_init = None, # Initial swarm states
+                vs_init = None, # Initial swarm velocities
+                N_kernels = 200, # Number of Gaussian kernels
+                kernel_type = 'gaussian', #Kernels' function. 
+                kernel_generator = 'qmc', #How to generate kernel centers and widths
+                kernel_bounds = ([-7.5,-7.5],[7.5,7.5]),
+                **swarm_kwargs): # Swarm parameters 
+        super().__init__(N, N_input, W_in, W, W_out, r, res_rho, res_density, input_scaling, f,
+                         alpha, sigma_b, beta, rng_seed, xs_init,vs_init)
+        self.N_kernels = N_kernels
+        if kernel_generator == 'qmc':
+            sampler = qmc.Halton(d=2, scramble=False)
+            self.kernel_pos = qmc.scale(sampler.random(self.N_kernels), *kernel_bounds).T
+        elif kernel_generator == 'normal':
+            self.kernel_pos = np.fabs(kernel_bounds[0,0]-kernel_bounds[1,1]) * self.rng.normal(size=(N_input,N_kernels))
+        elif kernel_generator == 'swarm':
+            pass
+        self.kernel_widths = 0.1 + 0.25*np.linalg.norm(self.kernel_pos, axis=0)
+        self.r = self.r_from_xv()
+
+    def spinup(self, spinup_u):
+        """Spinup step."""
+        for i in tqdm(range(spinup_u.shape[1]), desc='spinup', leave=False):
+            self.update_reservoir_state(spinup_u[:,i])
+
+    def set_reservoir_state(self, train_u):
+        """Evolve the vector state r with the training dataset and prepares the matrix r_mat for training."""
+        r_mat = []
+        for i in tqdm(range(train_u.shape[1]), desc='set_res_state'):
+            self.update_reservoir_state(train_u[:,i])
+            r_mat.append(self.r.copy())
+        self.r_mat = np.array(r_mat).T
+        return self.r_mat
+
+
+    def update_reservoir_state(self, x_p):
+        self.s.update_forces(x_p)
+        self.s.step()
+        self.r = self.r_from_xv()
 
 
 def divide_input_data(u, spinup_len, train_len, test_len=None):
