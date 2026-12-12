@@ -189,7 +189,7 @@ class observation_esn(swarm_esn):
                 kernel_bounds = ([-7.5,-7.5],[7.5,7.5]),
                 **swarm_kwargs): # Swarm parameters 
         super().__init__(N, N_input, W_in, W, W_out, r, res_rho, res_density, input_scaling, f,
-                         alpha, sigma_b, beta, rng_seed, xs_init,vs_init)
+                         alpha, sigma_b, beta, rng_seed, xs_init,vs_init, **swarm_kwargs)
         self.N_kernels = N_kernels
         if kernel_generator == 'qmc':
             sampler = qmc.Halton(d=2, scramble=False)
@@ -203,23 +203,24 @@ class observation_esn(swarm_esn):
 
     def spinup(self, spinup_u):
         """Spinup step."""
-        for i in tqdm(range(spinup_u.shape[1]), desc='spinup', leave=False):
+        for i in range(spinup_u.shape[1]):
             self.update_reservoir_state(spinup_u[:,i])
+
+    def update_reservoir_state(self, x_p):
+        self.s.update_forces(x_p)
+        self.s.step()
+        self.r = self.r_from_xv()
 
     def set_reservoir_state(self, train_u):
         """Evolve the vector state r with the training dataset and prepares the matrix r_mat for training."""
         r_mat = []
-        for i in tqdm(range(train_u.shape[1]), desc='set_res_state'):
+        for i in range(train_u.shape[1]):
             self.update_reservoir_state(train_u[:,i])
             r_mat.append(self.r.copy())
         self.r_mat = np.array(r_mat).T
         return self.r_mat
 
 
-    def update_reservoir_state(self, x_p):
-        self.s.update_forces(x_p)
-        self.s.step()
-        self.r = self.r_from_xv()
 
 
 def divide_input_data(u, spinup_len, train_len, test_len=None):

@@ -95,12 +95,17 @@ class swarm:
         self.v = np.zeros((2,self.N))
         self.F = np.zeros((2,self.N))
 
+        self.adj_mat_alignment = self.adj_matrix(self.r_a)
+        self.adj_mat_repulsion = self.adj_matrix(self.r_r)
+
         # ===============
         # Visualization
         # ===============
         if self.vis==True:
             self.vis_file = vis_file
             self.fig, self.ax = plt.subplots(1,1,layout='tight')
+            self.ax.set_xticks([])
+            self.ax.set_yticks([])
             self.ax.set_xlim(-10,10)
             self.ax.set_ylim(-10,10)
             self.boids_plot = self.ax.scatter(self.x[0,:], self.x[1,:], color = 'black', zorder = 1, s=10)
@@ -118,17 +123,17 @@ class swarm:
         return adjacency_mat
     # Forces
     def update_forces(self, x_p):
-        adj_mat_alignment = self.adj_matrix(self.r_a)
-        adj_mat_repulsion = self.adj_matrix(self.r_r)
+        self.adj_mat_alignment = self.adj_matrix(self.r_a)
+        self.adj_mat_repulsion = self.adj_matrix(self.r_r)
 
         self.F = np.zeros((2,self.N))
         for i in range(self.N):
             for j in range(i+1, self.N):
                 # Repulsion
-                if adj_mat_repulsion[i,j] == 1 and np.linalg.norm(self.x[:,i] - self.x[:,j]) > 1e-12:
+                if self.adj_mat_repulsion[i,j] == 1 and np.linalg.norm(self.x[:,i] - self.x[:,j]) > 1e-12:
                     self.F[:,i] += self.K_r * (self.x[:,i] - self.x[:,j]) / (np.sum((self.x[:,i]-self.x[:,j])**2))
                 # Alignment
-                if adj_mat_alignment[i,j] == 1:
+                if self.adj_mat_alignment[i,j] == 1:
                     self.F[:,i] += self.K_a * (self.v[:,j] - self.v[:,i])
                 self.F[:,j] += -self.F[:,i]
             # Homing
@@ -251,6 +256,9 @@ if __name__ == '__main__':
                 s.update_plot()
                 p.update_plot()
                 plt.pause(0.02)
+
+                if t > 2 and t < 3:
+                    plt.savefig(f'results/frame_{t:.2f}.svg', format='svg')
 
                 writer.grab_frame()
 

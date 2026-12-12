@@ -20,7 +20,7 @@ train_len = 3100
 test_len = 500
 
 spinup_u, train_u, target_u, test_u = divide_input_data(u, spinup_len, train_len, test_len)
-target_time = 0.02
+target_time = 0.8
 target_u = u[:,(spinup_len+int(target_time/dt)):(spinup_len+train_len+int(target_time/dt))]
 test_u = u[:,(spinup_len+train_len -1 + int(target_time/dt)):(spinup_len+train_len+test_len-1+int(target_time/dt))]
 
@@ -28,16 +28,18 @@ test_u = u[:,(spinup_len+train_len -1 + int(target_time/dt)):(spinup_len+train_l
 esn.spinup(spinup_u)
 r_mat = esn.set_reservoir_state(train_u)
 esn.train_reservoir(target_u)
-Y = esn.forecast(test_len)
+#Y = esn.forecast(test_len)
 
-# # Nonautonomous forecast
-# esn.r = r_mat[:,-2]
-# r_mat_test = esn.set_reservoir_state(u[:,(spinup_len+train_len-1):(spinup_len+train_len+test_len-1)])
-# Y = esn.manual_forecast(r_mat_test)
+# Nonautonomous forecast
+esn.r = r_mat[:,-2]
+r_mat_test = esn.set_reservoir_state(u[:,(spinup_len+train_len-1):(spinup_len+train_len+test_len-1)])
+Y = esn.manual_forecast(r_mat_test)
 
 # fig, ax = plt.subplots(1,1,subplot_kw={'projection': '3d'})
 # ax.plot(u[0,:],u[1,:],u[2,:])
 # plt.show()
+
+np.savez('data/example_lorenz.npz', ts=ts[:test_len], Y=Y, test_u=test_u)
 
 fig, (ax1,ax2,ax3) = plt.subplots(3,1,layout='tight')
 ax1.plot(ts[:test_len],test_u[0,:])
