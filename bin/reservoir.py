@@ -195,7 +195,7 @@ class observation_esn(swarm_esn):
             sampler = qmc.Halton(d=2, scramble=False)
             self.kernel_pos = qmc.scale(sampler.random(self.N_kernels), *kernel_bounds).T
         elif kernel_generator == 'normal':
-            self.kernel_pos = np.fabs(kernel_bounds[0,0]-kernel_bounds[1,1]) * self.rng.normal(size=(N_input,N_kernels))
+            self.kernel_pos = np.fabs(kernel_bounds[1][0])/2. * self.rng.normal(size=(N_input,N_kernels))
         elif kernel_generator == 'swarm':
             pass
         self.kernel_widths = 0.1 + 0.25*np.linalg.norm(self.kernel_pos, axis=0)
