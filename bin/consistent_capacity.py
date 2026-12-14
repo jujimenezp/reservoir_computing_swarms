@@ -9,7 +9,7 @@ if __name__ == '__main__':
     K_as = K_as[::2]
 
     K_r = K_rs[0]
-    K_a = K_as[1]
+    K_a = K_as[2]
 
     # Cs = []
     # for K_a in K_as:
@@ -26,60 +26,94 @@ if __name__ == '__main__':
     r1 -= np.mean(r1,axis=1, keepdims=True)
     r2 -= np.mean(r2,axis=1, keepdims=True)
 
-    C_xx = (r1@r1.T / t) + 1e-9*np.identity(N)
+    # C_xx = (r1@r1.T / t) + 1e-9*np.identity(N)
 
-    eigvals, Q = np.linalg.eigh(C_xx)
+    # eigvals, Q = np.linalg.eigh(C_xx)
 
-    # Project onto eigenbasis
-    r1_proj = Q.T @ r1
+    # # Project onto eigenbasis
+    # r1_proj = Q.T @ r1
 
-    # Whiten in eigenbasis
-    r1o_test = r1_proj / np.sqrt(eigvals[:, None])
+    # # Whiten in eigenbasis
+    # r1o_test = r1_proj / np.sqrt(eigvals[:, None])
 
-    # Check whitened covariance
-    C1_test = r1o_test @ r1o_test.T / t
+    # # Check whitened covariance
+    # C1_test = r1o_test @ r1o_test.T / t
 
-    print("Whitened covariance eigenvalues:",
-        np.linalg.eigvalsh(C1_test)[[0, -1]])
+    # print("Whitened covariance eigenvalues:",
+    #     np.linalg.eigvalsh(C1_test)[[0, -1]])
 
-    print("Maximum deviation from identity:",
-        np.linalg.norm(C1_test - np.eye(N)))
+    # print("Maximum deviation from identity:",
+    #     np.linalg.norm(C1_test - np.eye(N)))
 
 
-    T = Q @ np.diag(1/np.sqrt(eigvals)) @ Q.T
-    C1_check = T @ (r1 @ r1.T / t) @ T
+    # T = Q @ np.diag(1/np.sqrt(eigvals)) @ Q.T
+    # C1_check = T @ (r1 @ r1.T / t) @ T
 
-    r1o = T @ r1
-    r2o = T @ r2
+    # r1o = T @ r1
+    # r2o = T @ r2
 
-    C_ss = r1o@r2o.T / t
-    eigvals_ss = np.linalg.eigvals(C_ss).real
+    # C_ss = r1o@r2o.T / t
+    # eigvals_ss = np.linalg.eigvals(C_ss).real
 
+    # C1o = r1o @ r1o.T / t
+    # C2o = r2o @ r2o.T / t
+
+    # print("Maximum difference:",
+    # np.max(np.abs(C1_check - C1o)))
+
+    # print("Eigenvalues:",
+    #     np.linalg.eigvalsh(C1_check)[[0, -1]])
+
+    # print("Replica 1 covariance eigenvalues:",
+    #     np.linalg.eigvalsh(C1o)[[0,-1]])
+
+
+    # print("Condition number of C_xx:",
+    #     eigvals.max()/eigvals.min())
+
+    # print("Cross covariance eigenvalues:",
+    #     np.linalg.eigvals(C_ss))
+
+    # SVD of centered first-replica trajectory
+    U, s, Vt = np.linalg.svd(r1, full_matrices=False)
+
+    # Numerical rank threshold
+    tol = np.finfo(float).eps * max(r1.shape) * s.max()
+    print('Tolerance: ', tol)
+    print('Time steps: ', t)
+    mask = s > tol
+
+    U = U[:, mask]
+    s = s[mask]
+    Vt = Vt[mask, :]
+
+    # Whiten both replicas using the same transformation
+    r1o = np.sqrt(t) * Vt
+    r2o = np.sqrt(t) * (U.T @ r2) / s[:, None]
+    print(r2o.shape)
+
+    # Verify whitening
     C1o = r1o @ r1o.T / t
-    C2o = r2o @ r2o.T / t
 
-    print("Maximum difference:",
-    np.max(np.abs(C1_check - C1o)))
+    print("Effective dimension:", len(s))
+    print("Whitening error:",
+        np.linalg.norm(C1o - np.eye(len(s))))
 
-    print("Eigenvalues:",
-        np.linalg.eigvalsh(C1_check)[[0, -1]])
+    # Cross covariance
+    C_ss = r1o @ r2o.T / t
 
-    print("Replica 1 covariance eigenvalues:",
-        np.linalg.eigvalsh(C1o)[[0,-1]])
+    eigvals_ss = np.linalg.eigvals(C_ss)
 
-    print("Replica 2 covariance eigenvalues:",
-        np.linalg.eigvalsh(C2o)[[0,-1]])
+    print("Replica 2 eigenvalues:",
+        np.linalg.eigvalsh(r2o)[[0,-1]])
 
-    print("Condition number of C_xx:",
-        eigvals.max()/eigvals.min())
-
-    print("Cross covariance eigenvalues:",
-        np.linalg.eigvals(C_ss))
+    print("C_ss eigenvalues:",
+            np.linalg.eigvalsh(C_ss)[[0,-1]])
 
     print(f'Capacity: {np.sum(eigvals_ss)}')
-    # fig,ax = plt.subplots(1,1,layout='tight')
-    # ax.plot(eigvals_ss)
-    # plt.show()
+    fig,ax = plt.subplots(1,1,layout='tight')
+    ax.plot(eigvals_ss)
+    plt.show()
 
     #         Cs.append(np.sum(eigvals_ss))
 
